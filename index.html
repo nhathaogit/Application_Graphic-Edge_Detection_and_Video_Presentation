@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BTVN_5: Video Player and Edge Detection</title>
+    <style>
+        body {
+            font-family: 'Courier New', Courier, monospace;
+            background-color:lightsalmon;
+            color:white;
+            text-align:center;
+            padding: 20px;
+        }
+
+        .container {
+            display:flex;
+            justify-content: center;
+            gap: 20px;
+            margin-top: 20px;
+            flex-wrap:wrap;
+        }
+
+        video, canvas {
+            border: transparent;
+            border-radius: 8px;
+            background-color:transparent;
+            max-width: 100%;
+        }
+        
+        h2 { margin-bottom: 5px;}
+    </style>
+</head>
+<body>
+    Báo cáo bài tập về nhà:
+    <h1>ĐỒ HỌA ỨNG DỤNG BUỔI 5</h1>
+    <div class="container">
+        <div>
+            <h2>Video gốc</h2>
+            <video id="originVideo" width="640" height="360" controls loop crossorigin="anonymous">
+                <source src="demo1.mp4" type="video/mp4">
+                Trình duyệt của bạn không hỗ trợ thẻ video.
+            </video>                        
+        </div>
+        <div>
+            <h2>Video biên cạnh</h2>
+            <canvas id="edgeDetectionCanvas" width="640" height="360"></canvas>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () =>{
+            const video = document.getElementById('originVideo');
+            const canvas = document.getElementById('edgeDetectionCanvas');
+
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+            const w = canvas.width;
+            const h = canvas.height;
+            const totalPixels = w * h;
+
+            // Buoc 1: Khoi tao cac bien va mang
+            const outputData = ctx.createImageData(w, h);
+            const out = outputData.data;
+            const gray = new Uint8Array(totalPixels);
+            const magnitude = new Float32Array(totalPixels);
+            const direction = new Float32Array(totalPixels);
+            const nms = new Float32Array(totalPixels);
+            
+            // Sobel kernel
+            const kernelX = [ -1, 0, 1, -2, 0, 2, -1, 0, 1];
+            const kernelY = [ -1, -2, -1, 0, 0, 0, 1, 2, 1];
+            
+            video.addEventListener('play', function() {
+                computeFrame();
+            });
+            
+            function computeFrame() {
+                if(video.paused || video.ended) {
+                    return;
+                }
+
+                // Buoc 2: Ve frame goc len canvas
+                ctx.drawImage(video, 0, 0, w, h);
+
+                // Buoc 2: Trich xuat du lieu pixel
+                let frame = ctx.getImageData(0, 0, w, h);
+                let data = frame.data;
+
+                // Buoc 3: Tien xu li anh sang grayscale
+                for(let i = 0; i < data.length; i+=4) {
+                    gray[i/4] = (data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
+                }
+
+                // Buoc 4: Tinh gradient sobel
+                for(let y = 1; y < h - 1; y++) {
+                    for(let x = 1; x < w - 1; x++) {
+                        let pixelX = 0;
+                        let pixelY = 0;
+
+                        for(let ky = -1; ky <= 1; ky++) {
+                            for(let kx = -1; kx <= 1; kx++) {
+                                let val = gray[(y + ky) * w + (x + kx)];
+                                let idx = (ky + 1) * 3 + (kx + 1);
+                                pixelX += val * kernelX[idx];
+                                pixelY += val * kernelY[idx];
+
+                            }
+                        }
+                        let idx = y * w + x;
+                        magnitude[idx] = Math.abs(pixelX) + Math.abs(pixelY);
+                        direction[idx] = Math.atan2(pixelY, pixelX)
+                    }
+                }
+                // Buoc 5: Loc nguong va ve len output
+                let threshold = 150;
+
+                for (let y = 1; y < h - 1; y++) {
+                    for (let x = 1; x < w - 1; x++) {
+                        let idx = y * w + x;
+                        let mag = magnitude[idx]; // Lấy độ lớn gradient đã tính ở Bước 4
+                        
+                        // Nếu độ chênh lệch sáng tối vượt ngưỡng, tô màu Trắng (255)
+                        let color = mag > threshold ? 255 : 0; 
+
+                        let targetIdx = idx * 4;
+                        out[targetIdx] = color;    
+                        out[targetIdx + 1] = color; 
+                        out[targetIdx + 2] = color; 
+                        out[targetIdx + 3] = 255;  
+                    }
+                }
+
+                // Buoc 6: Day anh len canvas
+                ctx.putImageData(outputData, 0, 0);
+
+                // Buoc 7: De quy cho frame ke tiep
+                requestAnimationFrame(computeFrame);
+            }
+        });
+    </script>
+</body>
